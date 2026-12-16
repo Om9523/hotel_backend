@@ -10,6 +10,7 @@ const {
   getCookieOptions,
 } = require('../utils/jwt');
 const { logAudit } = require('../services/auditService');
+const { getUserPunchInStatus } = require('../middleware/auth');
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(2, 'Employee ID, mobile, or email is required'),
@@ -24,7 +25,7 @@ const changePasswordSchema = z.object({
     .max(100),
 });
 
-async function issueTokensAndRespond(res, user, employee) {
+async function issueTokensAndRespond(res, user, employee, hasPunchedInToday = false) {
   const payload = { sub: user._id.toString(), role: user.role };
   const accessToken = signAccessToken(payload);
   const refreshToken = signRefreshToken(payload);
@@ -40,6 +41,7 @@ async function issueTokensAndRespond(res, user, employee) {
     success: true,
     data: {
       accessToken,
+      hasPunchedInToday,
       user: {
         id: user._id,
         employeeCode: user.employeeCode,
@@ -80,7 +82,7 @@ async function login(req, res, next) {
       throw new ApiError(401, 'Invalid credentials');
     }
 
-    const employee = await Employee.findOne({ userId: user._id }).populate('shiftId');
+    const { hasPunchedInToday, employee } = await getUserPunchInStatus(user);
     await logAudit({
       actor: user,
       action: 'USER_LOGIN',
@@ -90,7 +92,7 @@ async function login(req, res, next) {
       ipAddress: req.ip,
     });
 
-    return issueTokensAndRespond(res, user, employee);
+    return issueTokensAndRespond(res, user, employee, hasPunchedInToday);
   } catch (err) {
     next(err);
   }
@@ -120,8 +122,8 @@ async function refresh(req, res, next) {
       throw new ApiError(401, 'Refresh token mismatch');
     }
 
-    const employee = await Employee.findOne({ userId: user._id }).populate('shiftId');
-    return issueTokensAndRespond(res, user, employee);
+    const { hasPunchedInToday, employee } = await getUserPunchInStatus(user);
+    return issueTokensAndRespond(res, user, employee, hasPunchedInToday);
   } catch (err) {
     next(err);
   }
@@ -142,10 +144,11 @@ async function logout(req, res, next) {
 
 async function me(req, res, next) {
   try {
-    const employee = await Employee.findOne({ userId: req.user._id }).populate('shiftId');
+    const { hasPunchedInToday, employee } = await getUserPunchInStatus(req.user);
     res.json({
       success: true,
       data: {
+        hasPunchedInToday,
         user: {
           id: req.user._id,
           employeeCode: req.user.employeeCode,

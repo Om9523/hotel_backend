@@ -3,8 +3,10 @@ const Room = require('../models/Room');
 const Stay = require('../models/Stay');
 const HousekeepingTask = require('../models/HousekeepingTask');
 const TaskPhoto = require('../models/TaskPhoto');
+const Payment = require('../models/Payment');
 const ApiError = require('../utils/ApiError');
 const { logAudit } = require('../services/auditService');
+const { buildStayBillingMap } = require('../services/stayBillingService');
 
 const createRoomSchema = z.object({
   roomNumber: z.string().trim().min(1, 'Room number is required'),
@@ -36,7 +38,10 @@ async function listRooms(req, res, next) {
     }
 
     const rooms = await Room.find(filter)
-      .populate('currentStayId', 'guestName guestPhone guestCount checkInAt expectedCheckOutAt')
+      .populate(
+        'currentStayId',
+        'guestName guestPhone guestCount checkInAt expectedCheckOutAt bookingId roomRate discountAmount amountToPay additionalCharges'
+      )
       .populate({
         path: 'currentTaskId',
         select: 'status assignedTo acceptedBy submissionCycle rejectionReason startedAt submittedAt',
@@ -44,7 +49,17 @@ async function listRooms(req, res, next) {
       })
       .sort({ floor: 1, roomNumber: 1 });
 
-    res.json({ success: true, data: rooms });
+    const activeStays = rooms.map((r) => r.currentStayId).filter(Boolean);
+    const billingMap = await buildStayBillingMap(activeStays);
+    const enrichedRooms = rooms.map((r) => {
+      const obj = r.toObject();
+      if (obj.currentStayId && obj.currentStayId._id) {
+        obj.currentStayId.billing = billingMap.get(obj.currentStayId._id.toString()) || null;
+      }
+      return obj;
+    });
+
+    res.json({ success: true, data: enrichedRooms });
   } catch (err) {
     next(err);
   }
@@ -84,10 +99,20 @@ async function getRoomHistory(req, res, next) {
       .populate('checkedInBy checkedOutBy', 'name employeeCode')
       .sort({ checkInAt: -1 })
       .limit(20);
+    const bookingIds = [...new Set(stays.map((stay) => stay.bookingId?.toString()).filter(Boolean))];
+    const [stayPayments, historyBillingMap] = await Promise.all([
+      Payment.find({ $or: [{ stayId: { $in: stays.map((stay) => stay._id) } }, { bookingId: { $in: bookingIds } }] }).sort({ paidAt: -1 }),
+      buildStayBillingMap(stays),
+    ]);
+    const staysWithPayments = stays.map((stay) => ({
+      ...stay.toObject(),
+      payments: stayPayments.filter((payment) => payment.stayId?.toString() === stay._id.toString() || (!payment.stayId && payment.bookingId?.toString() === stay.bookingId?.toString())),
+      billing: historyBillingMap.get(stay._id.toString()) || null,
+    }));
 
     res.json({
       success: true,
-      data: { room, tasks: history, stays },
+      data: { room, tasks: history, stays: staysWithPayments },
     });
   } catch (err) {
     next(err);

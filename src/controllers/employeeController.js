@@ -4,6 +4,7 @@ const Employee = require('../models/Employee');
 const Shift = require('../models/Shift');
 const ApiError = require('../utils/ApiError');
 const { logAudit } = require('../services/auditService');
+const { ensureEmployeesForAllStaff } = require('../services/employeeSyncService');
 
 const createEmployeeSchema = z.object({
   employeeCode: z.string().trim().min(3).max(20).optional(),
@@ -32,7 +33,12 @@ const languageSchema = z.object({
   preferredLanguage: z.enum(['en', 'hi']),
 });
 
+const updateSalaryRateSchema = z.object({
+  dailyRate: z.coerce.number().min(1, 'Daily salary rate must be greater than 0'),
+});
+
 const ROLE_PREFIX = {
+  manager: 'MGR',
   reception: 'REC',
   housekeeping: 'HKP',
   kitchen: 'KIT',
@@ -40,6 +46,7 @@ const ROLE_PREFIX = {
 
 async function listEmployees(req, res, next) {
   try {
+    await ensureEmployeesForAllStaff();
     const { department, isActive, search } = req.query;
     const filter = {};
     if (department) filter.department = department;
@@ -216,6 +223,41 @@ async function updateEmployee(req, res, next) {
   }
 }
 
+async function updateSalaryRate(req, res, next) {
+  try {
+    const employee = await Employee.findById(req.params.id);
+    if (!employee) {
+      throw new ApiError(404, 'Employee not found');
+    }
+
+    if (req.user.role === 'manager' && employee.department === 'manager') {
+      throw new ApiError(403, 'Only Super Admin can edit a Manager salary rate');
+    }
+
+    const oldRate = employee.dailyRate;
+    employee.dailyRate = req.body.dailyRate;
+    await employee.save();
+
+    await logAudit({
+      actor: req.user,
+      action: 'UPDATE_SALARY_RATE',
+      entityType: 'Employee',
+      entityId: employee._id,
+      summary: `${req.user.name} (${req.user.role}) updated daily salary rate for ${employee.employeeCode} (${employee.name}) from ₹${oldRate} to ₹${employee.dailyRate}`,
+      metadata: { oldRate, newRate: employee.dailyRate, department: employee.department },
+      ipAddress: req.ip,
+    });
+
+    const populated = await Employee.findById(employee._id)
+      .populate('shiftId')
+      .populate('userId', 'role isActive mustChangePassword email');
+
+    res.json({ success: true, data: populated });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function updateMyLanguage(req, res, next) {
   try {
     const employee = await Employee.findOneAndUpdate(
@@ -236,9 +278,11 @@ module.exports = {
   createEmployeeSchema,
   updateEmployeeSchema,
   languageSchema,
+  updateSalaryRateSchema,
   listEmployees,
   getEmployee,
   createEmployee,
   updateEmployee,
+  updateSalaryRate,
   updateMyLanguage,
 };

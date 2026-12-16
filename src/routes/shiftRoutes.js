@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const shiftController = require('../controllers/shiftController');
-const { requireAuth, requirePasswordChanged } = require('../middleware/auth');
+const { requireAuth, requirePasswordChanged, requirePunchIn } = require('../middleware/auth');
 const { requireRoles } = require('../middleware/rbac');
 const { validate } = require('../middleware/validate');
 
-router.use(requireAuth, requirePasswordChanged);
+router.use(requireAuth, requirePasswordChanged, requirePunchIn);
 
 router.get(
   '/',

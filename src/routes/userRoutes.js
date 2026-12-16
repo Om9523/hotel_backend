@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const userController = require('../controllers/userController');
-const { requireAuth, requirePasswordChanged } = require('../middleware/auth');
+const { requireAuth, requirePasswordChanged, requirePunchIn } = require('../middleware/auth');
 const { requireRoles } = require('../middleware/rbac');
 const { validate } = require('../middleware/validate');
 
-router.use(requireAuth, requirePasswordChanged);
+router.use(requireAuth, requirePasswordChanged, requirePunchIn);
 
 // Super Admin & Manager can read users list
 router.get('/', requireRoles('super_admin', 'manager'), userController.listUsers);
@@ -16,6 +16,14 @@ router.post(
   requireRoles('super_admin'),
   validate(userController.createManagerSchema),
   userController.createManager
+);
+
+// Manager creates Tour & Travels staff accounts (no hotel shift/attendance required)
+router.post(
+  '/tour-staff',
+  requireRoles('manager'),
+  validate(userController.createTourStaffSchema),
+  userController.createTourStaff
 );
 
 // ONLY Manager can reset employee passwords (Super Admin is strictly read-only)

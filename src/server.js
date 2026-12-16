@@ -6,6 +6,7 @@ const { initSocket } = require('./services/socketService');
 const { startCronJobs } = require('./services/cronService');
 const User = require('./models/User');
 const { seedDatabase } = require('./seed/seed');
+const { seedTourDatabase } = require('./services/tour/tourSeedService');
 
 async function start() {
   await connectDB();
@@ -17,13 +18,14 @@ async function start() {
       await seedDatabase({ silent: false });
     }
   }
+  await seedTourDatabase({ silent: false });
 
   const server = http.createServer(app);
   initSocket(server);
   startCronJobs();
 
   server.listen(env.port, () => {
-    console.log(`[Server] Hotel Raj Residency API listening on port ${env.port}`);
+    console.log(`[Server] hotel API listening on port ${env.port}`);
   });
 }
 

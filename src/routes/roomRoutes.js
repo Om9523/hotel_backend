@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const roomController = require('../controllers/roomController');
-const { requireAuth, requirePasswordChanged } = require('../middleware/auth');
+const { requireAuth, requirePasswordChanged, requirePunchIn } = require('../middleware/auth');
 const { requireRoles } = require('../middleware/rbac');
 const { validate } = require('../middleware/validate');
 
-router.use(requireAuth, requirePasswordChanged);
+router.use(requireAuth, requirePasswordChanged, requirePunchIn);
 
 // Read access: Super Admin, Manager, Reception
 router.get('/', requireRoles('super_admin', 'manager', 'reception'), roomController.listRooms);

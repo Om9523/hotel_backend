@@ -2,9 +2,12 @@ const { z } = require('zod');
 const Attendance = require('../models/Attendance');
 const Employee = require('../models/Employee');
 const Setting = require('../models/Setting');
+const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
 const { toDateString, toMonthString } = require('../utils/dateHelpers');
 const { evaluatePunchIn, evaluatePunchOut, resolveShiftWindow } = require('../services/attendanceService');
+const { ensureEmployeeForUser, ensureEmployeesForAllStaff } = require('../services/employeeSyncService');
+const { uploadBufferToCloudinary } = require('../config/cloudinary');
 const { logAudit } = require('../services/auditService');
 
 const punchSchema = z.object({
@@ -28,9 +31,33 @@ const correctAttendanceSchema = z.object({
   reason: z.string().trim().min(5, 'Correction reason is required (min 5 chars)'),
 });
 
+function parseLocationPayload(rawLocation) {
+  if (!rawLocation) return {};
+  if (typeof rawLocation === 'string') {
+    try {
+      const parsed = JSON.parse(rawLocation);
+      return {
+        lat: typeof parsed.lat === 'number' ? parsed.lat : null,
+        lng: typeof parsed.lng === 'number' ? parsed.lng : null,
+        label: typeof parsed.label === 'string' ? parsed.label : '',
+      };
+    } catch {
+      return { label: rawLocation };
+    }
+  }
+  if (typeof rawLocation === 'object') {
+    return {
+      lat: typeof rawLocation.lat === 'number' ? rawLocation.lat : null,
+      lng: typeof rawLocation.lng === 'number' ? rawLocation.lng : null,
+      label: typeof rawLocation.label === 'string' ? rawLocation.label : '',
+    };
+  }
+  return {};
+}
+
 async function getMyTodayStatus(req, res, next) {
   try {
-    const employee = await Employee.findOne({ userId: req.user._id }).populate('shiftId');
+    const employee = await ensureEmployeeForUser(req.user);
     if (!employee) {
       throw new ApiError(404, 'Employee profile not found');
     }
@@ -61,9 +88,13 @@ async function getMyTodayStatus(req, res, next) {
 
 async function punchIn(req, res, next) {
   try {
-    const employee = await Employee.findOne({ userId: req.user._id }).populate('shiftId');
+    const employee = await ensureEmployeeForUser(req.user);
     if (!employee || !employee.isActive) {
       throw new ApiError(403, 'Active employee profile not found');
+    }
+
+    if (!req.file && env.nodeEnv !== 'test') {
+      throw new ApiError(400, 'Please capture your photo before punching in');
     }
 
     const config = await Setting.getConfig();
@@ -86,13 +117,29 @@ async function punchIn(req, res, next) {
       throw new ApiError(409, `Already punched in for shift date ${anchorDate}`);
     }
 
+    let punchInPhotoUrl = '';
+    let punchInPhotoPublicId = '';
+    if (req.file) {
+      const publicId = `punch_${employee.employeeCode}_${anchorDate}_${Date.now()}`;
+      const uploaded = await uploadBufferToCloudinary(req.file.buffer, {
+        folder: 'hotel-raj-residency/attendance',
+        publicId,
+      });
+      punchInPhotoUrl = uploaded.secure_url;
+      punchInPhotoPublicId = uploaded.public_id;
+    }
+
+    const location = parseLocationPayload(req.body?.location);
+
     const record = await Attendance.create({
       employeeId: employee._id,
       userId: req.user._id,
       shiftId: employee.shiftId._id,
       date: anchorDate,
       punchInAt: now,
-      punchInLocation: req.body?.location || {},
+      punchInLocation: location,
+      punchInPhotoUrl,
+      punchInPhotoPublicId,
       status,
       lateMinutes,
     });
@@ -105,13 +152,12 @@ async function punchIn(req, res, next) {
 
 async function punchOut(req, res, next) {
   try {
-    const employee = await Employee.findOne({ userId: req.user._id }).populate('shiftId');
+    const employee = await ensureEmployeeForUser(req.user);
     if (!employee) {
       throw new ApiError(404, 'Employee profile not found');
     }
 
     const { anchorDate } = resolveShiftWindow(employee.shiftId, new Date());
-    // Find open punch-in on current shift anchor date or most recent unclosed record
     let record = await Attendance.findOne({
       employeeId: employee._id,
       date: anchorDate,
@@ -132,6 +178,21 @@ async function punchOut(req, res, next) {
     if (record.punchOutAt) {
       throw new ApiError(409, 'Already punched out for this shift');
     }
+    if (!req.file && env.nodeEnv !== 'test') {
+      throw new ApiError(400, 'Please capture your selfie photo before punching out');
+    }
+
+    let punchOutPhotoUrl = '';
+    let punchOutPhotoPublicId = '';
+    if (req.file) {
+      const publicId = `punchout_${employee.employeeCode}_${record.date}_${Date.now()}`;
+      const uploaded = await uploadBufferToCloudinary(req.file.buffer, {
+        folder: 'hotel-raj-residency/attendance',
+        publicId,
+      });
+      punchOutPhotoUrl = uploaded.secure_url;
+      punchOutPhotoPublicId = uploaded.public_id;
+    }
 
     const config = await Setting.getConfig();
     const now = new Date();
@@ -143,12 +204,83 @@ async function punchOut(req, res, next) {
     );
 
     record.punchOutAt = now;
-    record.punchOutLocation = req.body?.location || {};
+    record.punchOutLocation = parseLocationPayload(req.body?.location);
+    record.punchOutPhotoUrl = punchOutPhotoUrl;
+    record.punchOutPhotoPublicId = punchOutPhotoPublicId;
     record.workingMinutes = workingMinutes;
     record.overtimeMinutes = overtimeMinutes;
     await record.save();
 
     res.json({ success: true, data: record });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Today's live attendance overview: who came (with selfie photo & location),
+ * who is on leave, and who has NOT punched in yet.
+ */
+async function getTodayOverview(req, res, next) {
+  try {
+    await ensureEmployeesForAllStaff();
+    const date = req.query.date || toDateString(new Date());
+    const { department } = req.query;
+
+    const empFilter = { isActive: true };
+    if (department) empFilter.department = department;
+
+    const employees = await Employee.find(empFilter)
+      .populate('shiftId', 'name code startTime endTime graceMinutes crossesMidnight')
+      .sort({ department: 1, name: 1 });
+
+    const records = await Attendance.find({ date })
+      .populate({
+        path: 'employeeId',
+        select: 'employeeCode name department mobile dailyRate shiftId',
+        populate: { path: 'shiftId', select: 'name startTime endTime' },
+      })
+      .populate('shiftId', 'name startTime endTime')
+      .populate('correctedBy', 'name employeeCode')
+      .sort({ punchInAt: -1, updatedAt: -1 });
+
+    const filteredRecords = department
+      ? records.filter((r) => r.employeeId?.department === department)
+      : records;
+
+    const recordByEmpId = new Map();
+    for (const r of filteredRecords) {
+      if (r.employeeId?._id) {
+        recordByEmpId.set(r.employeeId._id.toString(), r);
+      }
+    }
+
+    const presentRecords = filteredRecords.filter((r) => r.status !== 'absent');
+    const notPunchedIn = employees.filter((emp) => {
+      const rec = recordByEmpId.get(emp._id.toString());
+      return !rec || rec.status === 'absent';
+    });
+
+    const onTimeCount = filteredRecords.filter((r) => r.status === 'on_time').length;
+    const lateCount = filteredRecords.filter((r) => r.status === 'late').length;
+    const onLeaveCount = filteredRecords.filter((r) => r.status === 'on_leave').length;
+
+    res.json({
+      success: true,
+      data: {
+        date,
+        stats: {
+          totalStaff: employees.length,
+          presentCount: onTimeCount + lateCount,
+          onTimeCount,
+          lateCount,
+          onLeaveCount,
+          notPunchedInCount: notPunchedIn.length,
+        },
+        presentRecords,
+        notPunchedIn,
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -190,6 +322,7 @@ async function listAttendance(req, res, next) {
 
 async function getMonthlyMatrix(req, res, next) {
   try {
+    await ensureEmployeesForAllStaff();
     const month = req.query.month || toMonthString(new Date());
     const employees = await Employee.find({ isActive: true })
       .populate('shiftId', 'name startTime endTime')
@@ -309,6 +442,7 @@ module.exports = {
   getMyTodayStatus,
   punchIn,
   punchOut,
+  getTodayOverview,
   listAttendance,
   getMonthlyMatrix,
   correctAttendance,

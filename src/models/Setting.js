@@ -9,7 +9,7 @@ const settingSchema = new mongoose.Schema(
     },
     hotelName: {
       type: String,
-      default: 'Hotel Raj Residency',
+      default: 'hotel',
       trim: true,
     },
     defaultCheckOutTime: {

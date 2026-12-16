@@ -26,27 +26,33 @@ if (isCloudinaryConfigured()) {
  * Upload a compressed image buffer to Cloudinary when configured,
  * or to local disk (/uploads/housekeeping) in dev mode when ALLOW_LOCAL_UPLOADS=true.
  */
-async function uploadBufferToCloudinary(buffer, { folder, publicId }) {
+async function uploadBufferToCloudinary(buffer, { folder, publicId, resourceType = 'image', fileExtension = 'jpg' }) {
+  if (env.nodeEnv === 'test') {
+    return {
+      secure_url: `https://res.cloudinary.com/test-cloud/image/upload/v1/${folder}/${publicId}.jpg`,
+      public_id: `${folder}/${publicId}`,
+      bytes: buffer.length,
+      width: 1280,
+      height: 960,
+    };
+  }
+
   if (!isCloudinaryConfigured()) {
-    if (env.nodeEnv === 'test') {
-      return {
-        secure_url: `https://res.cloudinary.com/test-cloud/image/upload/v1/${folder}/${publicId}.jpg`,
-        public_id: `${folder}/${publicId}`,
-        bytes: buffer.length,
-        width: 1280,
-        height: 960,
-      };
-    }
 
     if (env.allowLocalUploads) {
-      const uploadDir = path.resolve(__dirname, '../../uploads/housekeeping');
+      const localFolder = folder === 'hotel-raj-residency/guest-photo-ids'
+        ? 'guest-photo-ids'
+        : folder === 'hotel-raj-residency/attendance'
+        ? 'attendance'
+        : 'housekeeping';
+      const uploadDir = path.resolve(__dirname, `../../uploads/${localFolder}`);
       fs.mkdirSync(uploadDir, { recursive: true });
-      const safeName = `${publicId.replace(/[^a-zA-Z0-9_-]/g, '_')}.jpg`;
+      const safeName = `${publicId.replace(/[^a-zA-Z0-9_-]/g, '_')}.${fileExtension}`;
       const filePath = path.join(uploadDir, safeName);
       fs.writeFileSync(filePath, buffer);
       return {
-        secure_url: `${env.serverPublicUrl}/uploads/housekeeping/${safeName}`,
-        public_id: `local/${safeName}`,
+        secure_url: `${env.serverPublicUrl}/uploads/${localFolder}/${safeName}`,
+        public_id: `local/${localFolder}/${safeName}`,
         bytes: buffer.length,
         width: 0,
         height: 0,
@@ -64,7 +70,7 @@ async function uploadBufferToCloudinary(buffer, { folder, publicId }) {
       {
         folder,
         public_id: publicId,
-        resource_type: 'image',
+        resource_type: resourceType,
         overwrite: true,
       },
       (error, result) => {
