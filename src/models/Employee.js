@@ -28,7 +28,7 @@ const employeeSchema = new mongoose.Schema(
     },
     department: {
       type: String,
-      enum: ['reception', 'housekeeping', 'kitchen'],
+      enum: ['manager', 'reception', 'housekeeping', 'kitchen'],
       required: true,
       index: true,
     },

@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const leaveController = require('../controllers/leaveController');
-const { requireAuth, requirePasswordChanged } = require('../middleware/auth');
+const { requireAuth, requirePasswordChanged, requirePunchIn } = require('../middleware/auth');
 const { requireRoles } = require('../middleware/rbac');
 const { validate } = require('../middleware/validate');
 
-router.use(requireAuth, requirePasswordChanged);
+router.use(requireAuth, requirePasswordChanged, requirePunchIn);
 
 // Employees read own leaves; Super Admin & Manager read all
 router.get(

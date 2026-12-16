@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const dashboardController = require('../controllers/dashboardController');
-const { requireAuth, requirePasswordChanged } = require('../middleware/auth');
+const { requireAuth, requirePasswordChanged, requirePunchIn } = require('../middleware/auth');
 const { requireRoles } = require('../middleware/rbac');
 
-router.use(requireAuth, requirePasswordChanged);
+router.use(requireAuth, requirePasswordChanged, requirePunchIn);
 
 router.get(
   '/summary',

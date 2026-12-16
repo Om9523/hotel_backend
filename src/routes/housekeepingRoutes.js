@@ -2,7 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const router = express.Router();
 const housekeepingController = require('../controllers/housekeepingController');
-const { requireAuth, requirePasswordChanged } = require('../middleware/auth');
+const { requireAuth, requirePasswordChanged, requirePunchIn } = require('../middleware/auth');
 const { requireRoles } = require('../middleware/rbac');
 const { validate } = require('../middleware/validate');
 const ApiError = require('../utils/ApiError');
@@ -18,7 +18,7 @@ const upload = multer({
   },
 });
 
-router.use(requireAuth, requirePasswordChanged);
+router.use(requireAuth, requirePasswordChanged, requirePunchIn);
 
 router.get(
   '/',

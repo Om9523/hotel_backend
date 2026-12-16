@@ -4,6 +4,8 @@ const Setting = require('../models/Setting');
 const { performCheckOut } = require('../controllers/stayController');
 const { calculateMonthlySalaries } = require('./salaryService');
 const { toMonthString } = require('../utils/dateHelpers');
+const TourBooking = require('../models/tour/TourBooking');
+const { createNotification } = require('./notificationService');
 
 let jobsStarted = false;
 
@@ -66,6 +68,34 @@ function startCronJobs() {
     calculateMonthlySalaries(month).catch((err) =>
       console.error('[Cron] Salary sync error:', err.message)
     );
+  });
+
+  // Daily 09:00 AM pre-trip reminder check for Tour & Travels departures within 48 hours
+  cron.schedule('0 9 * * *', async () => {
+    try {
+      const now = new Date();
+      const in48h = new Date(now.getTime() + 48 * 3600000);
+      const dueTours = await TourBooking.find({
+        status: 'confirmed',
+        preTripReminderSentAt: null,
+        travelStartDate: { $gte: now, $lte: in48h },
+      });
+      for (const tb of dueTours) {
+        await createNotification({
+          recipientId: tb.opsOwnerId || tb.assignedAgentId || null,
+          targetRole: 'operations',
+          type: 'tour_trip_reminder',
+          title: `Upcoming Departure: ${tb.bookingNumber}`,
+          message: `${tb.title} departs on ${new Date(tb.travelStartDate).toLocaleDateString('en-IN')}. Confirm driver & vouchers.`,
+          entityType: 'TourBooking',
+          entityId: tb._id,
+        });
+        tb.preTripReminderSentAt = now;
+        await tb.save();
+      }
+    } catch (err) {
+      console.error('[Cron] Tour pre-trip reminder error:', err.message);
+    }
   });
 
   console.log('[Cron] Scheduled auto-checkout and salary calculation jobs active');

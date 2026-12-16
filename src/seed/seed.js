@@ -10,7 +10,12 @@ const Leave = require('../models/Leave');
 const Setting = require('../models/Setting');
 const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
+const Vendor = require('../models/Vendor');
+const Booking = require('../models/Booking');
+const Payment = require('../models/Payment');
+const Expense = require('../models/Expense');
 const { toDateString } = require('../utils/dateHelpers');
+const { seedTourDatabase } = require('../services/tour/tourSeedService');
 
 async function seedDatabase({ silent = false } = {}) {
   const log = (...args) => {
@@ -30,11 +35,15 @@ async function seedDatabase({ silent = false } = {}) {
     Setting.deleteMany({}),
     Notification.deleteMany({}),
     AuditLog.deleteMany({}),
+    Booking.deleteMany({}),
+    Vendor.deleteMany({}),
+    Payment.deleteMany({}),
+    Expense.deleteMany({}),
   ]);
 
   await Setting.create({
     key: 'hotel_config',
-    hotelName: 'Hotel Raj Residency',
+    hotelName: 'hotel',
     defaultCheckOutTime: '11:00',
     lateGraceMinutes: 15,
     lateFreeCount: 2,
@@ -95,6 +104,18 @@ async function seedDatabase({ silent = false } = {}) {
     isActive: true,
     mustChangePassword: false,
     createdBy: superAdmin._id,
+  });
+
+  await Employee.create({
+    userId: manager._id,
+    employeeCode: manager.employeeCode,
+    name: manager.name,
+    mobile: manager.mobile,
+    department: 'manager',
+    shiftId: morningShift._id,
+    dailyRate: 1800,
+    leaveBalance: 14,
+    isActive: true,
   });
 
   // 3. Employees
@@ -351,15 +372,114 @@ async function seedDatabase({ silent = false } = {}) {
     actorRole: 'super_admin',
     action: 'SYSTEM_SEEDED',
     entityType: 'System',
-    summary: 'Initial Hotel Raj Residency data seeded (24 rooms, 7 staff, 3 shifts)',
+    summary: 'Initial hotel data seeded (24 rooms, 7 staff, 3 shifts)',
   });
 
   log('[Seed] Done! Accounts (Password: RajResidency@123):');
   log('  Super Admin : SA-001 / superadmin@rajresidency.in');
   log('  Manager     : MGR-001 / manager@rajresidency.in');
-  log('  Reception   : REC-001 (Ananya) / REC-002 (Rohan)');
-  log('  Housekeeping: HKP-001 (Sunita) / HKP-002 (Mahesh) / HKP-003 (Kavita)');
-  log('  Kitchen     : KIT-001 (Suresh) / KIT-002 (Deepak)');
+  log('  Reception   : REC-001 / REC-002 (Ananya, Rohan)');
+  log('  Housekeeping: HKP-001 / HKP-002 / HKP-003 (Sunita, Mahesh, Kavita)');
+  log('  Kitchen     : KIT-001 / KIT-002 (Suresh, Deepak)');
+
+  const travelVendor = await Vendor.create({
+    name: 'Shree Tours & Travels', code: 'SHREE-01', type: 'travel_agency',
+    contactPerson: 'Amit Sharma', phone: '9876501234', email: 'amit@shreetours.example',
+    commissionPercent: 8, isActive: true, createdBy: superAdmin._id,
+  });
+  const otaVendor = await Vendor.create({
+    name: 'StayEasy Booking', code: 'STAYEASY-01', type: 'ota',
+    contactPerson: 'Support Desk', phone: '1800123456', commissionPercent: 12,
+    isActive: true, createdBy: superAdmin._id,
+  });
+
+  const futureCheckIn = new Date();
+  futureCheckIn.setDate(futureCheckIn.getDate() + 3);
+  futureCheckIn.setHours(14, 0, 0, 0);
+  const futureCheckOut = new Date(futureCheckIn);
+  futureCheckOut.setDate(futureCheckOut.getDate() + 2);
+
+  const travelBooking = await Booking.create({
+    bookingNumber: 'BK-DEMO-TRAVEL-001',
+    source: 'vendor',
+    vendorId: travelVendor._id,
+    vendorReference: 'STT-45821',
+    guestName: 'Rohit Kumar Family',
+    guestPhone: '9812345678',
+    guestCount: 6,
+    checkInAt: futureCheckIn,
+    checkOutAt: futureCheckOut,
+    status: 'confirmed',
+    advanceAmount: 12000,
+    paymentStatus: 'partial',
+    rooms: [
+      { roomType: 'Deluxe', guestName: 'Rohit Kumar', guestPhone: '9812345678', guestCount: 2, roomId: byNumber['102']._id, status: 'allocated', ratePerNight: byNumber['102'].ratePerNight },
+      { roomType: 'Deluxe', guestName: 'Anita Kumar', guestPhone: '9812345679', guestCount: 2, roomId: byNumber['105']._id, status: 'allocated', ratePerNight: byNumber['105'].ratePerNight },
+      { roomType: 'Standard', guestName: 'Family Member', guestPhone: '', guestCount: 2, status: 'pending' },
+    ],
+    createdBy: superAdmin._id,
+  });
+
+  const directBooking = await Booking.create({
+    bookingNumber: 'BK-DEMO-DIRECT-001',
+    source: 'direct',
+    guestName: 'Sonal Bhatia', guestPhone: '9899123456', guestCount: 2,
+    checkInAt: futureCheckIn, checkOutAt: futureCheckOut, status: 'tentative',
+    advanceAmount: 5000, paymentStatus: 'paid',
+    rooms: [{ roomType: 'Suite', guestName: 'Sonal Bhatia', guestPhone: '9899123456', guestCount: 2, status: 'pending' }],
+    createdBy: superAdmin._id,
+  });
+
+  await Payment.create([
+    {
+      receiptNumber: 'RCPT-DEMO-TRAVEL-001', bookingId: travelBooking._id, vendorId: travelVendor._id,
+      payerName: 'Rohit Kumar Family', payerPhone: '9812345678', type: 'advance', direction: 'received',
+      amount: 12000, paymentMethod: 'upi', referenceNumber: 'UPI-DEMO-45821', paidAt: new Date(),
+      receivedBy: superAdmin._id,
+    },
+    {
+      receiptNumber: 'RCPT-DEMO-DIRECT-001', bookingId: directBooking._id,
+      payerName: 'Sonal Bhatia', payerPhone: '9899123456', type: 'advance', direction: 'received',
+      amount: 5000, paymentMethod: 'cash', paidAt: new Date(), receivedBy: superAdmin._id,
+    },
+  ]);
+
+  await Expense.create([
+    { expenseNumber: 'EXP-DEMO-WATER-001', category: 'water_bottle', description: 'Guest room water bottle supply', amount: 1800, paymentMethod: 'cash', expenseDate: new Date(), recordedBy: superAdmin._id },
+    { expenseNumber: 'EXP-DEMO-CLEAN-001', category: 'housekeeping', description: 'Laundry and housekeeping supplies', amount: 3200, paymentMethod: 'upi', expenseDate: new Date(), recordedBy: superAdmin._id },
+    { expenseNumber: 'EXP-DEMO-UTIL-001', category: 'utilities', description: 'Monthly electricity portion', amount: 8500, paymentMethod: 'bank_transfer', expenseDate: new Date(), recordedBy: superAdmin._id },
+  ]);
+
+  // otaVendor is seeded for vendor management and future OTA bookings.
+  void otaVendor;
+
+  // Seed 2 rooms in Cleaning with pending tasks & 1 Out of Order
+  for (const roomNum of ['103', '204']) {
+    const rm = byNumber[roomNum];
+    const task = await HousekeepingTask.create({
+      roomId: rm._id,
+      status: 'pending',
+      submissionCycle: 1,
+    });
+    rm.status = 'cleaning';
+    rm.currentTaskId = task._id;
+    await rm.save();
+
+    await Notification.create({
+      targetRole: 'housekeeping',
+      type: 'cleaning_task_created',
+      title: `Room ${roomNum} needs cleaning`,
+      message: `Room ${roomNum} is ready for housekeeping and 5-photo verification.`,
+      entityType: 'HousekeepingTask',
+      entityId: String(task._id),
+    });
+  }
+
+  byNumber['112'].status = 'out_of_order';
+  byNumber['112'].notes = 'AC compressor servicing scheduled';
+  await byNumber['112'].save();
+
+  await seedTourDatabase({ silent });
 }
 
 if (require.main === module) {

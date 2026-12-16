@@ -74,6 +74,32 @@ const salarySchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    bonusAmount: {
+      type: Number,
+      default: 0,
+    },
+    otherDeduction: {
+      type: Number,
+      default: 0,
+    },
+    adjustmentNote: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    isManuallyEdited: {
+      type: Boolean,
+      default: false,
+    },
+    editedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    editedAt: {
+      type: Date,
+      default: null,
+    },
     netSalary: {
       type: Number,
       default: 0,

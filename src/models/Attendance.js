@@ -42,6 +42,22 @@ const attendanceSchema = new mongoose.Schema(
       lng: { type: Number, default: null },
       label: { type: String, default: '' },
     },
+    punchInPhotoUrl: {
+      type: String,
+      default: '',
+    },
+    punchInPhotoPublicId: {
+      type: String,
+      default: '',
+    },
+    punchOutPhotoUrl: {
+      type: String,
+      default: '',
+    },
+    punchOutPhotoPublicId: {
+      type: String,
+      default: '',
+    },
     status: {
       type: String,
       enum: ['on_time', 'late', 'absent', 'on_leave'],

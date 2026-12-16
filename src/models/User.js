@@ -1,13 +1,21 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
-const USER_ROLES = [
+const HOTEL_ROLES = [
   'super_admin',
   'manager',
   'reception',
   'housekeeping',
   'kitchen',
 ];
+
+const TOUR_ROLES = [
+  'sales_agent',
+  'operations',
+  'accounts',
+];
+
+const USER_ROLES = [...HOTEL_ROLES, ...TOUR_ROLES];
 
 const userSchema = new mongoose.Schema(
   {
@@ -83,5 +91,7 @@ userSchema.statics.hashPassword = async function hashPassword(plainText) {
 };
 
 userSchema.statics.ROLES = USER_ROLES;
+userSchema.statics.HOTEL_ROLES = HOTEL_ROLES;
+userSchema.statics.TOUR_ROLES = TOUR_ROLES;
 
 module.exports = mongoose.model('User', userSchema);
