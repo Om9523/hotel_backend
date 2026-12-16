@@ -41,6 +41,7 @@ async function issueTokensAndRespond(res, user, employee, hasPunchedInToday = fa
     success: true,
     data: {
       accessToken,
+      refreshToken,
       hasPunchedInToday,
       user: {
         id: user._id,
@@ -134,8 +135,14 @@ async function logout(req, res, next) {
     if (req.user) {
       await User.findByIdAndUpdate(req.user._id, { refreshTokenHash: null });
     }
-    res.clearCookie('accessToken', { path: '/' });
-    res.clearCookie('refreshToken', { path: '/' });
+    const clearOpts = {
+      httpOnly: true,
+      secure: getCookieOptions(0).secure,
+      sameSite: getCookieOptions(0).sameSite,
+      path: '/',
+    };
+    res.clearCookie('accessToken', clearOpts);
+    res.clearCookie('refreshToken', clearOpts);
     res.json({ success: true, message: 'Logged out successfully' });
   } catch (err) {
     next(err);
