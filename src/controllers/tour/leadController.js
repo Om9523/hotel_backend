@@ -85,7 +85,27 @@ async function listLeads(req, res, next) {
       TourLead.countDocuments(filter),
     ]);
 
-    res.json({ success: true, data: { items, total, page: pageNum, limit: pageLimit } });
+    const leadIds = items.map((l) => l._id);
+    const quoteDocs = leadIds.length
+      ? await TourItinerary.find({ leadId: { $in: leadIds }, isTemplate: false })
+          .populate('activeVersionId')
+          .sort({ createdAt: -1 })
+      : [];
+
+    const quoteByLead = new Map();
+    for (const q of quoteDocs) {
+      const lid = q.leadId?.toString();
+      if (lid && !quoteByLead.has(lid)) {
+        quoteByLead.set(lid, q);
+      }
+    }
+
+    const enrichedItems = items.map((l) => ({
+      ...l.toObject(),
+      latestItinerary: quoteByLead.get(l._id.toString()) || null,
+    }));
+
+    res.json({ success: true, data: { items: enrichedItems, total, page: pageNum, limit: pageLimit } });
   } catch (err) {
     next(err);
   }
