@@ -7,7 +7,12 @@ const TourConversation = require('../../models/tour/TourConversation');
 const TourSetting = require('../../models/tour/TourSetting');
 const ApiError = require('../../utils/ApiError');
 const { logAudit } = require('../../services/auditService');
-const { generateBusinessCode } = require('../../services/tour/leadRoutingService');
+const {
+  generateBusinessCode,
+  normalizePhone,
+  upsertCustomerByPhone,
+  pickNextSalesAgent,
+} = require('../../services/tour/leadRoutingService');
 const { calculateVersionPricing } = require('../../services/tour/pricingService');
 const { generateQuotePDF } = require('../../services/tour/tourPdfService');
 const { sendOutboundMessage, isWindowOpen } = require('../../services/tour/whatsappAdapter');
@@ -42,9 +47,11 @@ const createItinerarySchema = z.object({
   isTemplate: z.boolean().optional().default(false),
   templateId: z.string().optional().nullable(),
   leadId: z.string().optional().nullable(),
+  clientName: z.string().trim().optional().default(''),
+  clientPhone: z.string().trim().optional().default(''),
   destinationIds: z.array(z.string()).optional().default([]),
-  nights: z.coerce.number().int().min(1).optional().default(3),
-  daysCount: z.coerce.number().int().min(1).optional().default(4),
+  nights: z.coerce.number().int().min(1).optional(),
+  daysCount: z.coerce.number().int().min(1).optional(),
   packageCategory: z
     .enum(['Standard', 'Deluxe', 'Luxury', 'Honeymoon', 'Family', 'Adventure', 'Pilgrimage'])
     .optional()
@@ -59,6 +66,9 @@ const createItinerarySchema = z.object({
 
 const saveVersionSchema = z.object({
   createNewVersion: z.boolean().optional().default(false),
+  title: z.string().trim().min(2).optional(),
+  nights: z.coerce.number().int().min(1).optional(),
+  daysCount: z.coerce.number().int().min(1).optional(),
   validTill: z.string().optional().nullable(),
   travelStartDate: z.string().optional().nullable(),
   pricingMode: z.enum(['per_person', 'per_group']).optional(),
@@ -142,8 +152,58 @@ async function createItinerary(req, res, next) {
       if (!lead) throw new ApiError(404, 'Lead not found');
     }
 
-    const nights = templateItinerary?.nights || req.body.nights;
-    const daysCount = templateItinerary?.daysCount || req.body.daysCount;
+    const nights =
+      req.body.nights ??
+      lead?.nights ??
+      templateItinerary?.nights ??
+      (req.body.daysCount ? Math.max(1, req.body.daysCount - 1) : 3);
+    const daysCount =
+      req.body.daysCount ??
+      lead?.days ??
+      templateItinerary?.daysCount ??
+      nights + 1;
+
+    // If leadId wasn't selected but clientName & clientPhone were entered in New Quote modal, auto-create/link Lead
+    if (!req.body.isTemplate && !lead && req.body.clientName && req.body.clientPhone) {
+      const cleanPhone = normalizePhone(req.body.clientPhone);
+      const { customer } = await upsertCustomerByPhone({
+        name: req.body.clientName,
+        phone: cleanPhone,
+        actorId: req.user._id,
+      });
+      lead = await TourLead.findOne({
+        phone: cleanPhone,
+        stage: { $nin: ['booked', 'lost'] },
+      });
+      if (!lead) {
+        const assignedAgent = await pickNextSalesAgent();
+        lead = await TourLead.create({
+          leadCode: generateBusinessCode('LD'),
+          customerId: customer._id,
+          name: req.body.clientName,
+          phone: cleanPhone,
+          source: 'call',
+          stage: 'new',
+          selectedPackageId: templateItinerary?._id || null,
+          packageLabel: templateItinerary ? `${templateItinerary.title} (${templateItinerary.code})` : '',
+          destinationInterest: req.body.title || templateItinerary?.title || '',
+          nights,
+          days: daysCount,
+          paxAdults: req.body.paxAdults || 2,
+          paxChildren: req.body.paxChildren || 0,
+          assignedTo: assignedAgent?._id || req.user._id,
+          activities: [
+            {
+              type: 'lead_created',
+              summary: `${req.user.name} created lead during quote creation`,
+              actorId: req.user._id,
+            },
+          ],
+          createdBy: req.user._id,
+        });
+      }
+    }
+
     if (baseDays.length === 0) {
       baseDays = Array.from({ length: daysCount }, (_, i) => ({
         dayNumber: i + 1,
@@ -152,6 +212,19 @@ async function createItinerary(req, res, next) {
         mealsIncluded: i === 0 ? 'Dinner' : i === daysCount - 1 ? 'Breakfast' : 'Breakfast & Dinner',
         items: [],
       }));
+    } else if (baseDays.length < daysCount) {
+      while (baseDays.length < daysCount) {
+        const dayNum = baseDays.length + 1;
+        baseDays.push({
+          dayNumber: dayNum,
+          title: `Day ${dayNum}`,
+          summary: '',
+          mealsIncluded: dayNum === daysCount ? 'Breakfast' : 'Breakfast & Dinner',
+          items: [],
+        });
+      }
+    } else if (baseDays.length > daysCount) {
+      baseDays = baseDays.slice(0, daysCount);
     }
 
     const paxAdults = req.body.paxAdults || lead?.paxAdults || 2;
@@ -312,8 +385,10 @@ async function saveItineraryVersion(req, res, next) {
       savedVersion = await current.save();
     }
 
+    if (req.body.title) itinerary.title = req.body.title;
     itinerary.startingPricePerPerson = pricing.sellingPricePerPerson;
-    itinerary.daysCount = Math.max(itinerary.daysCount, pricing.days.length);
+    itinerary.daysCount = req.body.daysCount ?? pricing.days.length;
+    itinerary.nights = req.body.nights ?? Math.max(1, itinerary.daysCount - 1);
     await itinerary.save();
 
     res.json({ success: true, data: savedVersion, clonedNewVersion: mustClone });

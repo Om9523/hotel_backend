@@ -353,5 +353,24 @@ describe('Sharma Tours & Travels — End-to-End Isolated Module Suite', () => {
     assert.equal(summaryRes.status, 200);
     assert.ok(summaryRes.body.data.financials.totalSales > 0);
     assert.ok(summaryRes.body.data.financials.totalCollected >= invoice.totalAmount);
+
+    // Direct Quote creation with Client Name/Phone + Custom Nights/Days overrides template duration
+    const customDaysRes = await request(app)
+      .post('/api/tour/itineraries')
+      .set('Authorization', `Bearer ${salesToken}`)
+      .send({
+        title: 'Suresh 5N/6D Custom Manali',
+        templateId: manaliPkg._id,
+        clientName: 'Suresh Tiwari',
+        clientPhone: '9811554433',
+        nights: 5,
+        daysCount: 6,
+        paxAdults: 3,
+      });
+    assert.equal(customDaysRes.status, 201, customDaysRes.text);
+    assert.equal(customDaysRes.body.data.itinerary.nights, 5);
+    assert.equal(customDaysRes.body.data.itinerary.daysCount, 6);
+    assert.equal(customDaysRes.body.data.version.days.length, 6);
+    assert.ok(customDaysRes.body.data.itinerary.leadId);
   });
 });
