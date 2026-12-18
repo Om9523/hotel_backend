@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 /**
- * Singleton settings document for Sharma Tours & Travels.
+ * Singleton settings document for Vion Holidays.
  * Kept strictly separate from Hotel's Setting (hotel_config).
  */
 const tourSettingSchema = new mongoose.Schema(
@@ -13,11 +13,11 @@ const tourSettingSchema = new mongoose.Schema(
     },
     agencyName: {
       type: String,
-      default: 'Sharma Tours & Travels',
+      default: 'Vion Holidays',
       trim: true,
     },
     phone: { type: String, default: '+91 98100 00000', trim: true },
-    email: { type: String, default: 'holidays@sharmatours.in', trim: true },
+    email: { type: String, default: 'holidays@vionholidays.in', trim: true },
     address: { type: String, default: 'Connaught Place, New Delhi', trim: true },
     state: { type: String, default: 'Delhi', trim: true },
     gstin: { type: String, default: '', trim: true, uppercase: true },
@@ -70,7 +70,7 @@ const tourSettingSchema = new mongoose.Schema(
     whatsappAutoReplyText: {
       type: String,
       default:
-        'Namaste! Thank you for contacting Sharma Tours & Travels. Our travel advisor has received your package inquiry and will connect with you shortly.',
+        'Namaste! Thank you for contacting Vion Holidays. Our travel advisor has received your package inquiry and will connect with you shortly.',
     },
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -85,6 +85,16 @@ tourSettingSchema.statics.getConfig = async function getConfig() {
   let doc = await this.findOne({ key: 'tour_config' });
   if (!doc) {
     doc = await this.create({ key: 'tour_config' });
+  } else if (doc.agencyName === 'Sharma Tours & Travels') {
+    doc.agencyName = 'Vion Holidays';
+    if (doc.email === 'holidays@sharmatours.in') doc.email = 'holidays@vionholidays.in';
+    if (doc.whatsappAutoReplyText?.includes('Sharma Tours & Travels')) {
+      doc.whatsappAutoReplyText = doc.whatsappAutoReplyText.replace(
+        'Sharma Tours & Travels',
+        'Vion Holidays'
+      );
+    }
+    await doc.save();
   }
   return doc;
 };

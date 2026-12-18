@@ -124,7 +124,7 @@ function toCustomerQuoteView(itinerary, version, setting) {
 
   return {
     agency: {
-      name: setting?.agencyName || 'Sharma Tours & Travels',
+      name: setting?.agencyName || 'Vion Holidays',
       phone: setting?.phone || '',
       email: setting?.email || '',
       address: setting?.address || '',

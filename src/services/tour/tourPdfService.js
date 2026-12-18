@@ -14,7 +14,7 @@ function buildPdfBuffer(renderFn) {
 
 function drawHeader(doc, agencyName, subtitle, badgeText) {
   doc.rect(44, 42, 507, 66).fill('#172C46');
-  doc.fillColor('#C5A66A').fontSize(17).text(agencyName || 'Sharma Tours & Travels', 60, 56);
+  doc.fillColor('#C5A66A').fontSize(17).text(agencyName || 'Vion Holidays', 60, 56);
   doc.fillColor('#E2E8F0').fontSize(9.5).text(subtitle, 60, 80);
   if (badgeText) {
     doc.fillColor('#FDE68A').fontSize(10).text(badgeText, 410, 68, { width: 125, align: 'right' });
@@ -30,7 +30,7 @@ async function generateQuotePDF(itinerary, version, setting) {
   return buildPdfBuffer((doc) => {
     drawHeader(
       doc,
-      setting?.agencyName || 'Sharma Tours & Travels',
+      setting?.agencyName || 'Vion Holidays',
       `${itinerary.title} · ${itinerary.nights} Nights / ${itinerary.daysCount} Days`,
       `QUOTE V${version.versionNumber}`
     );
@@ -131,7 +131,7 @@ async function generateVoucherPDF(voucher, booking, customer, vendor, setting) {
   return buildPdfBuffer((doc) => {
     drawHeader(
       doc,
-      setting?.agencyName || 'Sharma Tours & Travels',
+      setting?.agencyName || 'Vion Holidays',
       `SERVICE VOUCHER — ${voucher.serviceType.toUpperCase()}`,
       voucher.voucherNumber
     );
@@ -198,7 +198,7 @@ async function generateInvoicePDF(invoice, booking, setting) {
   return buildPdfBuffer((doc) => {
     drawHeader(
       doc,
-      setting?.agencyName || 'Sharma Tours & Travels',
+      setting?.agencyName || 'Vion Holidays',
       `TAX INVOICE (SAC ${invoice.sacCode}) · Agency GSTIN: ${setting?.gstin || 'Unregistered / Applied'}`,
       invoice.invoiceNumber
     );

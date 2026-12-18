@@ -13,7 +13,7 @@ const { ingestInboundMessage } = require('./whatsappAdapter');
 
 /**
  * Seed realistic Domestic Indian Tour & Travels master data, staff, and sample inquiries
- * for Sharma Tours & Travels without touching Hotel collections.
+ * for Vion Holidays without touching Hotel collections.
  */
 async function seedTourDatabase({ silent = false } = {}) {
   const log = (...args) => {
@@ -25,7 +25,7 @@ async function seedTourDatabase({ silent = false } = {}) {
     return;
   }
 
-  log('[TourSeed] Seeding Sharma Tours & Travels master data & accounts...');
+  log('[TourSeed] Seeding Vion Holidays master data & accounts...');
 
   const settings = await TourSetting.getConfig();
   const defaultHash = await User.hashPassword('RajResidency@123');
@@ -35,21 +35,21 @@ async function seedTourDatabase({ silent = false } = {}) {
       employeeCode: 'SLS-001',
       name: 'Priya Sharma',
       mobile: '9871100101',
-      email: 'priya.sales@sharmatours.in',
+      email: 'priya.sales@vionholidays.in',
       role: 'sales_agent',
     },
     {
       employeeCode: 'OPS-001',
       name: 'Rohit Verma',
       mobile: '9871100102',
-      email: 'rohit.ops@sharmatours.in',
+      email: 'rohit.ops@vionholidays.in',
       role: 'operations',
     },
     {
       employeeCode: 'ACC-001',
       name: 'Neha Gupta',
       mobile: '9871100103',
-      email: 'neha.accounts@sharmatours.in',
+      email: 'neha.accounts@vionholidays.in',
       role: 'accounts',
     },
   ];
@@ -448,7 +448,7 @@ async function seedTourDatabase({ silent = false } = {}) {
   await ingestInboundMessage({
     phone: '9820123456',
     name: 'Rahul Malhotra',
-    rawText: 'Hi Sharma Tours, I want Kashmir Paradise 4N/5D [PKG-KASH-4N5D] for 4 adults in January.',
+    rawText: 'Hi Vion Holidays, I want Kashmir Paradise 4N/5D [PKG-KASH-4N5D] for 4 adults in January.',
   });
 
   log('[TourSeed] Tour & Travels seed completed successfully.');

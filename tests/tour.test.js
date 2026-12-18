@@ -19,7 +19,7 @@ async function loginAs(identifier, password = 'RajResidency@123') {
   return { token: res.body.data.accessToken, user: res.body.data.user };
 }
 
-describe('Sharma Tours & Travels — End-to-End Isolated Module Suite', () => {
+describe('Vion Holidays — End-to-End Isolated Module Suite', () => {
   let saToken;
   let mgrToken;
   let salesToken;
@@ -68,7 +68,7 @@ describe('Sharma Tours & Travels — End-to-End Isolated Module Suite', () => {
     const mgrUpdate = await request(app)
       .patch('/api/tour/settings')
       .set('Authorization', `Bearer ${mgrToken}`)
-      .send({ defaultGstPercent: 5, agencyName: 'Sharma Tours & Travels' });
+      .send({ defaultGstPercent: 5, agencyName: 'Vion Holidays' });
     assert.equal(mgrUpdate.status, 200);
     assert.equal(mgrUpdate.body.data.defaultGstPercent, 5);
   });
@@ -76,7 +76,7 @@ describe('Sharma Tours & Travels — End-to-End Isolated Module Suite', () => {
   it('Pre-filled WhatsApp Webhook -> Duplicate Phone Check -> Round-Robin Auto-Assign -> 24h Window Guard', async () => {
     // 1. Verify GET challenge
     const challenge = await request(app).get(
-      '/api/tour/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=sharma_tours_verify_token&hub.challenge=CHALLENGE_OK'
+      '/api/tour/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=vion_holidays_verify_token&hub.challenge=CHALLENGE_OK'
     );
     assert.equal(challenge.status, 200);
     assert.equal(challenge.text, 'CHALLENGE_OK');
@@ -95,7 +95,7 @@ describe('Sharma Tours & Travels — End-to-End Isolated Module Suite', () => {
                     from: '919899112233',
                     type: 'text',
                     text: {
-                      body: 'Hi Sharma Tours, I want Manali Escape 3N/4D [PKG-MAN-3N4D] for 4 adults.',
+                      body: 'Hi Vion Holidays, I want Manali Escape 3N/4D [PKG-MAN-3N4D] for 4 adults.',
                     },
                   },
                 ],

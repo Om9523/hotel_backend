@@ -292,7 +292,7 @@ async function uploadBookingDocument(req, res, next) {
     const publicId = `tour_doc_${booking.bookingNumber}_${Date.now()}`;
     const isPdf = req.file.mimetype === 'application/pdf';
     const uploaded = await uploadBufferToCloudinary(req.file.buffer, {
-      folder: 'sharma-tours/documents',
+      folder: 'vion-holidays/documents',
       publicId,
       resourceType: isPdf ? 'auto' : 'image',
       fileExtension: isPdf ? 'pdf' : 'jpg',

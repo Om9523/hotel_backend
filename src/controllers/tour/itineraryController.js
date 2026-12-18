@@ -429,7 +429,7 @@ async function sendQuoteToCustomer(req, res, next) {
             const clientBase = process.env.CLIENT_URL || 'http://localhost:3000';
             await sendOutboundMessage({
               conversation: conv,
-              body: `Namaste ${lead.name}, here is your customized ${itinerary.title} quotation (V${version.versionNumber}) from Sharma Tours & Travels. Total: INR ${version.sellingPriceTotal.toLocaleString('en-IN')}. View & approve online: ${clientBase}/quote/${version.shareToken}`,
+              body: `Namaste ${lead.name}, here is your customized ${itinerary.title} quotation (V${version.versionNumber}) from Vion Holidays. Total: INR ${version.sellingPriceTotal.toLocaleString('en-IN')}. View & approve online: ${clientBase}/quote/${version.shareToken}`,
               messageType: 'text',
               actor: req.user,
             });

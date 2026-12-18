@@ -9,7 +9,7 @@ function verifyWhatsAppWebhook(req, res) {
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
-  const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN || 'sharma_tours_verify_token';
+  const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN || 'vion_holidays_verify_token';
 
   if (mode === 'subscribe' && token === expectedToken) {
     return res.status(200).send(challenge);
