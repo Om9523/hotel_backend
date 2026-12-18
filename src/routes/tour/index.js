@@ -106,8 +106,8 @@ router.get('/vouchers/:voucherId/pdf', requireRoles(...TOUR_READ_ALL), bookingCo
 // Accounts (Manual UPI/Cash Payments, GST Invoices, Vendor Payables & Reports)
 router.get('/payments', requireRoles('super_admin', 'manager', 'accounts', 'sales_agent'), financeController.listPayments);
 router.post('/payments', requireRoles('manager', 'accounts', 'sales_agent'), validate(financeController.recordPaymentSchema), financeController.recordPayment);
-router.get('/invoices', requireRoles('super_admin', 'manager', 'accounts'), financeController.listInvoices);
-router.post('/invoices', requireRoles('manager', 'accounts'), validate(financeController.createInvoiceSchema), financeController.createInvoice);
+router.get('/invoices', requireRoles('super_admin', 'manager', 'accounts', 'sales_agent'), financeController.listInvoices);
+router.post('/invoices', requireRoles('manager', 'accounts', 'sales_agent'), validate(financeController.createInvoiceSchema), financeController.createInvoice);
 router.get('/invoices/:invoiceId/pdf', requireRoles('super_admin', 'manager', 'accounts', 'sales_agent'), financeController.downloadInvoicePdf);
 router.get('/payables', requireRoles('super_admin', 'manager', 'accounts', 'operations'), financeController.listPayables);
 router.post('/payables', requireRoles('manager', 'accounts', 'operations'), financeController.createPayable);
