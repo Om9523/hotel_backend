@@ -18,6 +18,7 @@ const { logAudit } = require('../../services/auditService');
 const { createNotification } = require('../../services/notificationService');
 const { generateBusinessCode } = require('../../services/tour/leadRoutingService');
 const { generateVoucherPDF } = require('../../services/tour/tourPdfService');
+const { assertNoVoucherConflict } = require('../../services/tour/vendorAvailabilityService');
 
 const convertQuoteSchema = z.object({
   travelStartDate: z.string().optional(),
@@ -44,6 +45,7 @@ const createVoucherSchema = z.object({
   confirmationRef: z.string().trim().optional().default(''),
   agreedVendorCost: z.coerce.number().min(0).optional().default(0),
   specialInstructions: z.string().trim().optional().default(''),
+  allowMultipleFromVendor: z.boolean().optional().default(false),
 });
 
 /**
@@ -316,12 +318,31 @@ async function createVoucher(req, res, next) {
     const booking = await TourBooking.findById(req.params.id);
     if (!booking) throw new ApiError(404, 'Tour booking not found');
 
+    const { allowMultipleFromVendor, ...voucherFields } = req.body;
+    const effectiveFrom = voucherFields.serviceDateFrom
+      ? new Date(voucherFields.serviceDateFrom)
+      : booking.travelStartDate;
+    const effectiveTo = voucherFields.serviceDateTo
+      ? new Date(voucherFields.serviceDateTo)
+      : booking.travelEndDate;
+
+    await assertNoVoucherConflict({
+      vendorId: voucherFields.vendorId,
+      serviceType: voucherFields.serviceType,
+      vendorStatus: voucherFields.vendorStatus,
+      vehicleNumber: voucherFields.vehicleNumber,
+      driverPhone: voucherFields.driverPhone,
+      dateFrom: effectiveFrom,
+      dateTo: effectiveTo,
+      allowMultipleFromVendor,
+    });
+
     const voucher = await TourVoucher.create({
       voucherNumber: generateBusinessCode('VCH'),
       bookingId: booking._id,
-      ...req.body,
-      serviceDateFrom: req.body.serviceDateFrom ? new Date(req.body.serviceDateFrom) : booking.travelStartDate,
-      serviceDateTo: req.body.serviceDateTo ? new Date(req.body.serviceDateTo) : booking.travelEndDate,
+      ...voucherFields,
+      serviceDateFrom: effectiveFrom,
+      serviceDateTo: effectiveTo,
       issuedBy: req.user._id,
     });
 
@@ -345,14 +366,52 @@ async function createVoucher(req, res, next) {
 
 async function updateVoucher(req, res, next) {
   try {
-    const voucher = await TourVoucher.findByIdAndUpdate(req.params.voucherId, req.body, { new: true });
-    if (!voucher) throw new ApiError(404, 'Voucher not found');
+    const existing = await TourVoucher.findById(req.params.voucherId);
+    if (!existing) throw new ApiError(404, 'Voucher not found');
 
-    if (voucher.vendorId && req.body.agreedVendorCost !== undefined) {
+    const booking = await TourBooking.findById(existing.bookingId);
+    const { allowMultipleFromVendor, ...updateFields } = req.body;
+
+    const effectiveFrom =
+      updateFields.serviceDateFrom !== undefined
+        ? updateFields.serviceDateFrom
+          ? new Date(updateFields.serviceDateFrom)
+          : booking?.travelStartDate
+        : existing.serviceDateFrom || booking?.travelStartDate;
+    const effectiveTo =
+      updateFields.serviceDateTo !== undefined
+        ? updateFields.serviceDateTo
+          ? new Date(updateFields.serviceDateTo)
+          : booking?.travelEndDate
+        : existing.serviceDateTo || booking?.travelEndDate;
+
+    await assertNoVoucherConflict({
+      excludeVoucherId: existing._id.toString(),
+      vendorId: updateFields.vendorId !== undefined ? updateFields.vendorId : existing.vendorId,
+      serviceType: updateFields.serviceType ?? existing.serviceType,
+      vendorStatus: updateFields.vendorStatus ?? existing.vendorStatus,
+      vehicleNumber: updateFields.vehicleNumber ?? existing.vehicleNumber,
+      driverPhone: updateFields.driverPhone ?? existing.driverPhone,
+      dateFrom: effectiveFrom,
+      dateTo: effectiveTo,
+      allowMultipleFromVendor: Boolean(allowMultipleFromVendor),
+    });
+
+    const voucher = await TourVoucher.findByIdAndUpdate(
+      req.params.voucherId,
+      {
+        ...updateFields,
+        ...(updateFields.serviceDateFrom !== undefined ? { serviceDateFrom: effectiveFrom } : {}),
+        ...(updateFields.serviceDateTo !== undefined ? { serviceDateTo: effectiveTo } : {}),
+      },
+      { new: true }
+    );
+
+    if (voucher.vendorId && updateFields.agreedVendorCost !== undefined) {
       await TourVendorPayable.findOneAndUpdate(
         { voucherId: voucher._id },
         {
-          agreedAmount: Number(req.body.agreedVendorCost),
+          agreedAmount: Number(updateFields.agreedVendorCost),
           status: voucher.vendorStatus === 'cancelled' ? 'cancelled' : undefined,
         }
       );

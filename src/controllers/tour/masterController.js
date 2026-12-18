@@ -10,6 +10,7 @@ const ApiError = require('../../utils/ApiError');
 const { logAudit } = require('../../services/auditService');
 const { lookupHotelSeasonRate } = require('../../services/tour/pricingService');
 const { upsertCustomerByPhone } = require('../../services/tour/leadRoutingService');
+const { getVendorSchedule } = require('../../services/tour/vendorAvailabilityService');
 
 const updateSettingsSchema = z.object({
   agencyName: z.string().trim().min(2).optional(),
@@ -140,6 +141,19 @@ async function updateTourVendor(req, res, next) {
     const item = await TourVendor.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!item) throw new ApiError(404, 'Tour supplier not found');
     res.json({ success: true, data: item });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getTourVendorSchedule(req, res, next) {
+  try {
+    const data = await getVendorSchedule({
+      from: req.query.from,
+      to: req.query.to,
+      category: req.query.category,
+    });
+    res.json({ success: true, data });
   } catch (err) {
     next(err);
   }
@@ -345,6 +359,7 @@ module.exports = {
   listTourVendors,
   createTourVendor,
   updateTourVendor,
+  getTourVendorSchedule,
   listHotels,
   createHotel,
   addHotelRate,

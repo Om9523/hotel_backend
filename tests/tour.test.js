@@ -373,4 +373,147 @@ describe('Sharma Tours & Travels — End-to-End Isolated Module Suite', () => {
     assert.equal(customDaysRes.body.data.version.days.length, 6);
     assert.ok(customDaysRes.body.data.itinerary.leadId);
   });
+
+  it('Vendor Schedule & Double-Booking / Override Prevention works', async () => {
+    const cabVendorRes = await request(app)
+      .post('/api/tour/vendors')
+      .set('Authorization', `Bearer ${opsToken}`)
+      .send({
+        name: 'Mountain Fleet Cabs',
+        category: 'transport',
+        contactPerson: 'Vikram Singh',
+        phone: '9811009988',
+        city: 'Dehradun',
+      });
+    assert.equal(cabVendorRes.status, 201, cabVendorRes.text);
+    const cabVendor = cabVendorRes.body.data;
+
+    // Create two quick quotes -> convert both to bookings
+    const q1 = await request(app)
+      .post('/api/tour/itineraries')
+      .set('Authorization', `Bearer ${salesToken}`)
+      .send({
+        title: 'Amit Mussoorie Trip',
+        clientName: 'Amit Rawat',
+        clientPhone: '9811223344',
+        nights: 2,
+        daysCount: 3,
+      });
+    assert.equal(q1.status, 201, q1.text);
+
+    const b1Res = await request(app)
+      .post(`/api/tour/bookings/convert/${q1.body.data.version._id}`)
+      .set('Authorization', `Bearer ${salesToken}`)
+      .send({ travelStartDate: '2026-12-20', travelEndDate: '2026-12-23' });
+    assert.equal(b1Res.status, 201, b1Res.text);
+    const b1 = b1Res.body.data;
+
+    const q2 = await request(app)
+      .post('/api/tour/itineraries')
+      .set('Authorization', `Bearer ${salesToken}`)
+      .send({
+        title: 'Neha Rishikesh Trip',
+        clientName: 'Neha Bisht',
+        clientPhone: '9811223355',
+        nights: 2,
+        daysCount: 3,
+      });
+    assert.equal(q2.status, 201, q2.text);
+
+    const b2Res = await request(app)
+      .post(`/api/tour/bookings/convert/${q2.body.data.version._id}`)
+      .set('Authorization', `Bearer ${salesToken}`)
+      .send({ travelStartDate: '2026-12-21', travelEndDate: '2026-12-22' });
+    assert.equal(b2Res.status, 201, b2Res.text);
+    const b2 = b2Res.body.data;
+
+    // Assign cab vendor + vehicle + driver to booking 1
+    const v1Res = await request(app)
+      .post(`/api/tour/bookings/${b1._id}/vouchers`)
+      .set('Authorization', `Bearer ${opsToken}`)
+      .send({
+        vendorId: cabVendor._id,
+        serviceType: 'cab',
+        serviceTitle: 'Innova Crysta',
+        serviceDateFrom: '2026-12-20',
+        serviceDateTo: '2026-12-23',
+        driverName: 'Ramesh',
+        driverPhone: '9811002200',
+        vehicleNumber: 'UK07TA9900',
+        pickupPoint: 'Dehradun Railway Station Gate 1',
+        vendorStatus: 'confirmed',
+        agreedVendorCost: 9000,
+      });
+    assert.equal(v1Res.status, 201, v1Res.text);
+
+    // Schedule during overlapping dates -> booked, next free 2026-12-24 (even if range starts earlier!)
+    const schedEarly = await request(app)
+      .get('/api/tour/vendors/schedule?from=2026-12-18&to=2026-12-25')
+      .set('Authorization', `Bearer ${opsToken}`);
+    assert.equal(schedEarly.status, 200);
+    // Partner hotels are excluded from default cab/driver schedule
+    assert.equal(
+      schedEarly.body.data.vendors.some((v) => v.vendor.category === 'hotel'),
+      false
+    );
+    const entryEarly = schedEarly.body.data.vendors.find((v) => v.vendor._id === cabVendor._id);
+    assert.equal(entryEarly.isFreeInRange, false);
+    assert.equal(entryEarly.nextFreeDate, '2026-12-24');
+
+    const schedBusy = await request(app)
+      .get('/api/tour/vendors/schedule?from=2026-12-21&to=2026-12-22')
+      .set('Authorization', `Bearer ${opsToken}`);
+    assert.equal(schedBusy.status, 200);
+    const entryBusy = schedBusy.body.data.vendors.find((v) => v.vendor._id === cabVendor._id);
+    assert.ok(entryBusy);
+    assert.equal(entryBusy.isFreeInRange, false);
+    assert.equal(entryBusy.nextFreeDate, '2026-12-24');
+    assert.equal(entryBusy.overlappingAssignments[0].clientName, 'Amit Rawat');
+    assert.equal(entryBusy.overlappingAssignments[0].location, 'Dehradun Railway Station Gate 1');
+    const drvBusy = schedBusy.body.data.driverVehicles.find((d) => d.vehicleNumber === 'UK07TA9900');
+    assert.ok(drvBusy);
+    assert.equal(drvBusy.isFreeInRange, false);
+    assert.equal(drvBusy.nextFreeDate, '2026-12-24');
+
+    // Schedule after 2026-12-24 -> free
+    const schedFree = await request(app)
+      .get('/api/tour/vendors/schedule?from=2026-12-24&to=2026-12-26')
+      .set('Authorization', `Bearer ${opsToken}`);
+    const entryFree = schedFree.body.data.vendors.find((v) => v.vendor._id === cabVendor._id);
+    assert.equal(entryFree.isFreeInRange, true);
+
+    // Double-booking same vehicle/vendor on overlapping dates -> 409 Conflict
+    const conflictRes = await request(app)
+      .post(`/api/tour/bookings/${b2._id}/vouchers`)
+      .set('Authorization', `Bearer ${opsToken}`)
+      .send({
+        vendorId: cabVendor._id,
+        serviceType: 'cab',
+        serviceTitle: 'Innova Attempt 2',
+        serviceDateFrom: '2026-12-21',
+        serviceDateTo: '2026-12-22',
+        vehicleNumber: 'uk 07 ta 9900',
+        driverPhone: '9999888877',
+        pickupPoint: 'ISBT Dehradun',
+      });
+    assert.equal(conflictRes.status, 409);
+
+    // Different vehicle + driver from same fleet vendor WITH explicit confirmation -> 201
+    const separateVehRes = await request(app)
+      .post(`/api/tour/bookings/${b2._id}/vouchers`)
+      .set('Authorization', `Bearer ${opsToken}`)
+      .send({
+        vendorId: cabVendor._id,
+        serviceType: 'cab',
+        serviceTitle: 'Dzire Second Cab',
+        serviceDateFrom: '2026-12-21',
+        serviceDateTo: '2026-12-22',
+        driverName: 'Suresh',
+        driverPhone: '9811002299',
+        vehicleNumber: 'UK07TA9901',
+        pickupPoint: 'ISBT Dehradun',
+        allowMultipleFromVendor: true,
+      });
+    assert.equal(separateVehRes.status, 201, separateVehRes.text);
+  });
 });

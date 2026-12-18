@@ -53,6 +53,7 @@ router.post('/destinations', requireRoles('manager', 'operations'), validate(mas
 router.patch('/destinations/:id', requireRoles('manager', 'operations'), masterController.updateDestination);
 
 router.get('/vendors', requireRoles(...TOUR_READ_ALL), masterController.listTourVendors);
+router.get('/vendors/schedule', requireRoles(...TOUR_READ_ALL), masterController.getTourVendorSchedule);
 router.post('/vendors', requireRoles('manager', 'operations', 'accounts'), validate(masterController.vendorSchema), masterController.createTourVendor);
 router.patch('/vendors/:id', requireRoles('manager', 'operations', 'accounts'), masterController.updateTourVendor);
 
